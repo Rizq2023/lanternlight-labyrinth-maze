@@ -38,7 +38,7 @@ function makeWarden(kind, tx, ty, waypoints, maze) {
     waypoints: waypoints && waypoints.length ? waypoints : [{ x: tx, y: ty }],
     wpIndex: 0,
     chaseLeft: 0,
-    speed: fast ? 3.0 : 2.2,
+    speed: fast ? 2.2 : 1.6,
     viewDist: kind === 'sleeper' ? 4 : 6,
     maze,
   };
@@ -56,17 +56,51 @@ function wardenSeesPlayer(w, px, py) {
   return lineOfSight(w.maze, Math.round(w.x), Math.round(w.y), Math.round(px), Math.round(py));
 }
 
-function stepToward(w, tx, ty, dt) {
-  const dx = tx - w.x;
-  const dy = ty - w.y;
+// Cats walk corridors only: every move follows a BFS tile path, so a cat
+// can never cross (or catch the koi through) a wall. The path is recomputed
+// when the goal tile changes or on a short timer while chasing.
+function nearestCorridor(maze, tx, ty) {
+  const cx = Math.round(tx);
+  const cy = Math.round(ty);
+  if (!isWall(maze, cx, cy)) return { x: cx, y: cy };
+  for (let r = 1; r < Math.max(maze.cols, maze.rows); r++) {
+    for (let dy = -r; dy <= r; dy++) {
+      for (let dx = -r; dx <= r; dx++) {
+        if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue;
+        if (!isWall(maze, cx + dx, cy + dy)) return { x: cx + dx, y: cy + dy };
+      }
+    }
+  }
+  return { x: cx, y: cy };
+}
+
+function stepAlongPath(w, maze, gx, gy, dt, repathEvery) {
+  const goal = nearestCorridor(maze, gx, gy);
+  w.repathIn = (w.repathIn || 0) - dt;
+  const goalChanged = !w.pathGoal || w.pathGoal.x !== goal.x || w.pathGoal.y !== goal.y;
+  if (goalChanged || !w.path || w.path.length === 0 || (repathEvery && w.repathIn <= 0)) {
+    const start = nearestCorridor(maze, w.x, w.y);
+    w.path = bfsPath(maze, start.x, start.y, goal.x, goal.y) || [];
+    w.pathGoal = goal;
+    w.repathIn = repathEvery || 0;
+  }
+  // Drop path tiles already reached; head for the next tile centre.
+  while (w.path.length > 0 && Math.hypot(w.path[0].x - w.x, w.path[0].y - w.y) < 0.05) {
+    w.path.shift();
+  }
+  if (w.path.length === 0) return true;
+  const next = w.path[0];
+  const dx = next.x - w.x;
+  const dy = next.y - w.y;
   const dist = Math.hypot(dx, dy);
-  if (dist < 0.01) return true;
   const stride = Math.min(dist, w.speed * dt);
   w.dirX = dx / dist;
   w.dirY = dy / dist;
   w.x += w.dirX * stride;
   w.y += w.dirY * stride;
-  return dist - stride < 0.05;
+  const arrived = w.path.length === 1 && dist - stride < 0.05;
+  if (arrived) w.path.shift();
+  return arrived;
 }
 
 function updateWarden(w, dt, player, maze, exit) {
@@ -84,24 +118,24 @@ function updateWarden(w, dt, player, maze, exit) {
   switch (w.state) {
     case 'chase': {
       w.chaseLeft -= dt;
-      stepToward(w, px, py, dt);
+      stepAlongPath(w, maze, px, py, dt, 0.35);
       if (w.chaseLeft <= 0) w.state = 'return';
       return;
     }
     case 'guard': {
       // A woken sleeper camps halfway between you and the exit.
-      stepToward(w, (exit.x + px) / 2, (exit.y + py) / 2, dt);
+      stepAlongPath(w, maze, (exit.x + px) / 2, (exit.y + py) / 2, dt, 0.5);
       if (Math.hypot(px - w.x, py - w.y) > 8) w.state = 'sleep';
       return;
     }
     case 'return': {
       const home = w.waypoints[0];
-      if (stepToward(w, home.x, home.y, dt)) w.state = 'patrol';
+      if (stepAlongPath(w, maze, home.x, home.y, dt, 0)) w.state = 'patrol';
       return;
     }
     default: {
       const target = w.waypoints[w.wpIndex];
-      if (stepToward(w, target.x, target.y, dt)) {
+      if (stepAlongPath(w, maze, target.x, target.y, dt, 0)) {
         w.wpIndex = (w.wpIndex + 1) % w.waypoints.length;
       }
     }

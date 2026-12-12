@@ -196,19 +196,36 @@ function drawCats(ctx, state, cam) {
       const reach = w.viewDist * TILE;
       const a0 = facing - Math.PI / 4;
       const a1 = facing + Math.PI / 4;
+      // Raycast the cone: each ray stops at the first wall tile, so the
+      // cone is clipped by walls instead of painting over them.
+      const points = [];
+      const rays = 36;
+      for (let i = 0; i <= rays; i++) {
+        const angle = a0 + ((a1 - a0) * i) / rays;
+        const stepX = Math.cos(angle);
+        const stepY = Math.sin(angle);
+        let travelled = 0;
+        while (travelled < w.viewDist) {
+          travelled += 0.08;
+          const tx = Math.round(w.x + stepX * travelled);
+          const ty = Math.round(w.y + stepY * travelled);
+          if (isWall(state.maze, tx, ty)) { travelled -= 0.08; break; }
+        }
+        points.push([wx + stepX * travelled * TILE, wy + stepY * travelled * TILE]);
+      }
       ctx.fillStyle = PALETTE.cone;
       ctx.beginPath();
       ctx.moveTo(wx, wy);
-      ctx.arc(wx, wy, reach, a0, a1);
+      for (const [qx, qy] of points) ctx.lineTo(qx, qy);
       ctx.closePath();
       ctx.fill();
       ctx.strokeStyle = PALETTE.coneEdge;
       ctx.lineWidth = 2;
       ctx.beginPath();
-      ctx.moveTo(wx, wy); ctx.lineTo(wx + Math.cos(a0) * reach, wy + Math.sin(a0) * reach);
-      ctx.moveTo(wx, wy); ctx.lineTo(wx + Math.cos(a1) * reach, wy + Math.sin(a1) * reach);
+      ctx.moveTo(wx, wy);
+      for (const [qx, qy] of points) ctx.lineTo(qx, qy);
+      ctx.closePath();
       ctx.stroke();
-      ctx.beginPath(); ctx.arc(wx, wy, reach, a0, a1); ctx.stroke();
     }
     // Porcelain cat statue: white body, cobalt ears and collar, coral bell.
     const sleeping = w.state === 'sleep';
