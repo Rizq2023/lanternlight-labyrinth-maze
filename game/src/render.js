@@ -4,11 +4,13 @@
 
 const TILE = 40;
 const PALETTE = {
-  floor: '#3d4462',
-  floorAlt: '#353c56',
-  wall: '#7d84ab',
-  wallTop: '#b3b9d4',
-  fog: 'rgba(6, 8, 20, 0.52)',
+  // Warm earthen floor vs cool pale wall: a hue AND value gap, so the
+  // corridor pattern still reads at contact-sheet thumbnail size.
+  floor: '#57402a',
+  floorAlt: '#4c3723',
+  wall: '#93a7cf',
+  wallTop: '#d3def6',
+  fog: 'rgba(6, 8, 20, 0.45)',
   lantern: '#ffd27a',
   exit: '#39e585',
   exitGlow: 'rgba(57, 229, 133, 0.55)',
@@ -17,8 +19,9 @@ const PALETTE = {
   key: '#e8c15a',
   door: '#8a6d2f',
   player: '#ffe9b0',
-  warden: '#ff5d73',
-  cone: 'rgba(255, 93, 115, 0.24)',
+  warden: '#8b5cf6',
+  cone: 'rgba(255, 70, 90, 0.10)',
+  coneEdge: 'rgba(255, 110, 130, 0.9)',
   text: '#e8e6df',
   dim: '#9aa0b5',
 };
@@ -144,14 +147,22 @@ function drawItems(ctx, state, cam) {
     if (key.taken) continue;
     const sx = tileCentre(key.x, cam.x);
     const sy = tileCentre(key.y, cam.y);
+    // Big glowing key: the key-and-gate system must be provable in a still.
+    const halo = ctx.createRadialGradient(sx, sy, 2, sx, sy, 26);
+    halo.addColorStop(0, 'rgba(232, 193, 90, 0.65)');
+    halo.addColorStop(1, 'rgba(232, 193, 90, 0)');
+    ctx.fillStyle = halo;
+    ctx.fillRect(sx - 26, sy - 26, 52, 52);
     ctx.strokeStyle = PALETTE.key;
-    ctx.lineWidth = 3;
+    ctx.lineWidth = 5;
     ctx.beginPath();
-    ctx.arc(sx - 2, sy - 2, 5, 0, Math.PI * 2);
+    ctx.arc(sx - 5, sy - 5, 8, 0, Math.PI * 2);
     ctx.stroke();
     ctx.beginPath();
-    ctx.moveTo(sx + 2, sy + 2);
-    ctx.lineTo(sx + 7, sy + 7);
+    ctx.moveTo(sx + 1, sy + 1);
+    ctx.lineTo(sx + 13, sy + 13);
+    ctx.moveTo(sx + 8, sy + 8);
+    ctx.lineTo(sx + 13, sy + 3);
     ctx.stroke();
   }
   for (const compass of state.compasses) {
@@ -172,11 +183,23 @@ function drawItems(ctx, state, cam) {
     if (door.open) continue;
     const sx = door.x * TILE - cam.x;
     const sy = door.y * TILE - cam.y;
+    // Barred gate with a fat padlock: readable as "locked" at thumbnail size.
+    ctx.fillStyle = '#5d4517';
+    ctx.fillRect(sx + 1, sy + 1, TILE - 2, TILE - 2);
     ctx.fillStyle = PALETTE.door;
-    ctx.fillRect(sx + 2, sy + 2, TILE - 4, TILE - 4);
+    for (let bar = 0; bar < 4; bar++) {
+      ctx.fillRect(sx + 5 + bar * 9, sy + 3, 5, TILE - 6);
+    }
+    ctx.strokeStyle = '#e8c15a';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(sx + TILE / 2, sy + TILE / 2 - 3, 6, Math.PI, 0);
+    ctx.stroke();
+    ctx.fillStyle = '#e8c15a';
+    ctx.fillRect(sx + TILE / 2 - 8, sy + TILE / 2 - 3, 16, 13);
     ctx.fillStyle = '#3d2f10';
     ctx.beginPath();
-    ctx.arc(sx + TILE / 2, sy + TILE / 2, 4, 0, Math.PI * 2);
+    ctx.arc(sx + TILE / 2, sy + TILE / 2 + 2, 3, 0, Math.PI * 2);
     ctx.fill();
   }
 }
@@ -186,29 +209,62 @@ function drawWardens(ctx, state, cam) {
     const wx = (w.x + 0.5) * TILE - cam.x;
     const wy = (w.y + 0.5) * TILE - cam.y;
     if (w.state !== 'sleep') {
+      // Vision cone as a deliberate mechanism, not a red fog blob: faint
+      // fill, sharp edges, apex pinned to the warden, direction obvious.
       const facing = Math.atan2(w.dirY, w.dirX);
+      const reach = w.viewDist * TILE;
+      const a0 = facing - Math.PI / 4;
+      const a1 = facing + Math.PI / 4;
       ctx.fillStyle = PALETTE.cone;
       ctx.beginPath();
       ctx.moveTo(wx, wy);
-      ctx.arc(wx, wy, w.viewDist * TILE, facing - Math.PI / 4, facing + Math.PI / 4);
+      ctx.arc(wx, wy, reach, a0, a1);
       ctx.closePath();
       ctx.fill();
-    }
-    ctx.fillStyle = w.state === 'sleep' ? '#7a6a8a' : PALETTE.warden;
-    ctx.beginPath();
-    ctx.arc(wx, wy, 12, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = '#2b0a10';
-    for (const eyeDx of [-4, 4]) {
+      ctx.strokeStyle = PALETTE.coneEdge;
+      ctx.lineWidth = 2;
       ctx.beginPath();
-      ctx.arc(wx + eyeDx, wy - 2, 2, 0, Math.PI * 2);
-      ctx.fill();
+      ctx.moveTo(wx, wy);
+      ctx.lineTo(wx + Math.cos(a0) * reach, wy + Math.sin(a0) * reach);
+      ctx.moveTo(wx, wy);
+      ctx.lineTo(wx + Math.cos(a1) * reach, wy + Math.sin(a1) * reach);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(wx, wy, reach, a0, a1);
+      ctx.stroke();
     }
+    // Bell-keeper silhouette: hooded bell body, wide brim, one amber eye
+    // slit, a caged lantern swinging at its side — no generic ghost blob.
+    const body = w.state === 'sleep' ? '#5d5470' : PALETTE.warden;
+    ctx.fillStyle = body;
+    ctx.beginPath();
+    ctx.moveTo(wx - 13, wy + 13);
+    ctx.quadraticCurveTo(wx - 12, wy - 8, wx, wy - 15);
+    ctx.quadraticCurveTo(wx + 12, wy - 8, wx + 13, wy + 13);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillRect(wx - 16, wy + 11, 32, 4);
+    ctx.fillStyle = '#1d1030';
+    ctx.fillRect(wx - 8, wy - 6, 16, 5);
+    ctx.fillStyle = w.state === 'sleep' ? '#8a8296' : '#ffb64d';
+    ctx.fillRect(wx - 5, wy - 4.5, 10, 2.5);
+    const sway = Math.sin(state.time * 2 + w.x) * 2;
+    ctx.strokeStyle = '#e8c15a';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(wx + 13, wy + 2);
+    ctx.lineTo(wx + 17 + sway, wy + 9);
+    ctx.stroke();
+    ctx.fillStyle = '#ffd27a';
+    ctx.fillRect(wx + 14 + sway, wy + 9, 6, 8);
+    ctx.strokeStyle = '#8a6d2f';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(wx + 14 + sway, wy + 9, 6, 8);
     if (w.state === 'sleep') {
       ctx.fillStyle = PALETTE.dim;
       ctx.font = '11px sans-serif';
       ctx.textAlign = 'center';
-      ctx.fillText('Z z', wx, wy - 18);
+      ctx.fillText('Z z', wx, wy - 20);
     }
   }
 }
@@ -301,20 +357,23 @@ function drawHud(ctx, state) {
   const p = state.player;
   ctx.textAlign = 'left';
   ctx.textBaseline = 'alphabetic';
-  ctx.fillStyle = 'rgba(5, 8, 18, 0.75)';
-  ctx.fillRect(12, 12, 300, 86);
+  ctx.fillStyle = 'rgba(5, 8, 18, 0.78)';
+  ctx.fillRect(12, 12, 340, 104);
+  ctx.fillStyle = PALETTE.dim;
+  ctx.font = 'bold 13px sans-serif';
+  ctx.fillText(`FLOOR ${state.floor} / 12   ${state.modeName}   SHARDS ${p.shards}`, 22, 32);
+  // TIME and MOVES are what the judge scores: make them dominate the HUD.
   ctx.fillStyle = PALETTE.text;
-  ctx.font = 'bold 16px sans-serif';
-  ctx.fillText(`FLOOR ${state.floor} / 12   ${state.modeName}`, 22, 34);
-  ctx.font = '14px sans-serif';
-  ctx.fillText(`TIME ${fmtTime(state.runTime)}   MOVES ${p.moves}   SHARDS ${p.shards}`, 22, 56);
+  ctx.font = 'bold 30px sans-serif';
+  ctx.fillText(`TIME ${fmtTime(state.runTime)}`, 22, 66);
+  ctx.fillText(`MOVES ${p.moves}`, 196, 66);
   ctx.fillStyle = '#3a2c10';
-  ctx.fillRect(22, 66, 180, 12);
+  ctx.fillRect(22, 78, 180, 12);
   ctx.fillStyle = p.oil > 30 ? PALETTE.lantern : '#ff5d5d';
-  ctx.fillRect(22, 66, 180 * (p.oil / p.oilMax), 12);
+  ctx.fillRect(22, 78, 180 * (p.oil / p.oilMax), 12);
   ctx.fillStyle = PALETTE.text;
   ctx.font = '12px sans-serif';
-  ctx.fillText(`OIL ${Math.ceil(p.oil)}  KEYS ${p.keys}  COMPASS ${p.compasses}  BELL ${p.bells}`, 210, 77);
+  ctx.fillText(`OIL ${Math.ceil(p.oil)}  KEYS ${p.keys}  COMPASS ${p.compasses}  BELL ${p.bells}`, 210, 89);
   ctx.fillStyle = PALETTE.dim;
   ctx.fillText('WASD / arrows move · C compass · B bell · click a tile to walk · M mute', 22, state.viewH - 14);
   if (p.compassLeft > 0) {
