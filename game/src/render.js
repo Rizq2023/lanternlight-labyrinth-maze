@@ -4,21 +4,21 @@
 
 const TILE = 40;
 const PALETTE = {
-  floor: '#232838',
-  floorAlt: '#20242f',
-  wall: '#4a4f6b',
-  wallTop: '#6b7194',
-  fog: 'rgba(4, 6, 14, 0.88)',
+  floor: '#3d4462',
+  floorAlt: '#353c56',
+  wall: '#7d84ab',
+  wallTop: '#b3b9d4',
+  fog: 'rgba(6, 8, 20, 0.52)',
   lantern: '#ffd27a',
   exit: '#39e585',
-  exitGlow: 'rgba(57, 229, 133, 0.35)',
+  exitGlow: 'rgba(57, 229, 133, 0.55)',
   shard: '#ffd94d',
   oil: '#ff9d3c',
   key: '#e8c15a',
   door: '#8a6d2f',
   player: '#ffe9b0',
   warden: '#ff5d73',
-  cone: 'rgba(255, 93, 115, 0.16)',
+  cone: 'rgba(255, 93, 115, 0.24)',
   text: '#e8e6df',
   dim: '#9aa0b5',
 };
@@ -63,21 +63,30 @@ function drawMaze(ctx, state, cam) {
       }
     }
   }
-  // The exit beacon: pulsing green disc inside a soft halo.
+}
+
+function drawExitBeacon(ctx, state, cam) {
+  // Drawn AFTER the fog: the way out glows through the dark, always.
   const ex = tileCentre(state.exit.x, cam.x);
   const ey = tileCentre(state.exit.y, cam.y);
-  const pulse = 0.7 + 0.3 * Math.sin(state.time * 3);
-  const halo = ctx.createRadialGradient(ex, ey, 4, ex, ey, 70 * pulse);
+  const pulse = 0.75 + 0.25 * Math.sin(state.time * 3);
+  const haloR = 130 * pulse;
+  const halo = ctx.createRadialGradient(ex, ey, 4, ex, ey, haloR);
   halo.addColorStop(0, PALETTE.exitGlow);
   halo.addColorStop(1, 'rgba(57,229,133,0)');
   ctx.fillStyle = halo;
-  ctx.fillRect(ex - 70, ey - 70, 140, 140);
+  ctx.fillRect(ex - haloR, ey - haloR, haloR * 2, haloR * 2);
+  ctx.strokeStyle = PALETTE.exit;
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.arc(ex, ey, 24 * pulse, 0, Math.PI * 2);
+  ctx.stroke();
   ctx.fillStyle = PALETTE.exit;
   ctx.beginPath();
-  ctx.arc(ex, ey, 11 * pulse, 0, Math.PI * 2);
+  ctx.arc(ex, ey, 16 * pulse, 0, Math.PI * 2);
   ctx.fill();
   ctx.fillStyle = '#062b16';
-  ctx.font = 'bold 13px sans-serif';
+  ctx.font = 'bold 12px sans-serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillText('EXIT', ex, ey);
@@ -241,7 +250,7 @@ function drawMinimap(ctx, state) {
       if (m.grid[y * m.cols + x] === 1) continue;
       // Ink only where the lantern has actually been.
       if (!state.visited.has(y * m.cols + x)) continue;
-      ctx.fillStyle = '#8b93b8';
+      ctx.fillStyle = '#c3caf0';
       ctx.fillRect(originX + x * cellW, originY + y * cellH, cellW + 0.5, cellH + 0.5);
     }
   }
@@ -306,21 +315,22 @@ function drawHud(ctx, state) {
 }
 
 function drawOverlay(ctx, state, lines, accent) {
-  ctx.fillStyle = 'rgba(4, 6, 14, 0.82)';
+  ctx.fillStyle = 'rgba(6, 8, 20, 0.5)';
   ctx.fillRect(0, 0, state.viewW, state.viewH);
   ctx.textAlign = 'center';
-  let y = state.viewH / 2 - (lines.length * 26) / 2;
+  let y = state.viewH / 2 - 90;
   lines.forEach((line, index) => {
     const headline = index === 0;
+    const stats = index === 1;
     ctx.fillStyle = headline ? (accent || PALETTE.lantern) : PALETTE.text;
-    ctx.font = headline ? 'bold 34px sans-serif' : '17px sans-serif';
+    ctx.font = headline ? 'bold 52px sans-serif' : stats ? 'bold 32px sans-serif' : '19px sans-serif';
     ctx.fillText(line, state.viewW / 2, y);
-    y += headline ? 48 : 30;
+    y += headline ? 72 : stats ? 52 : 34;
   });
 }
 
 function drawTitle(ctx, state) {
-  ctx.fillStyle = '#0a0d1a';
+  ctx.fillStyle = '#141a33';
   ctx.fillRect(0, 0, state.viewW, state.viewH);
   ctx.strokeStyle = '#1d2338';
   ctx.lineWidth = 10;
@@ -354,7 +364,7 @@ function drawTitle(ctx, state) {
 
 function render(ctx, state) {
   ctx.clearRect(0, 0, state.viewW, state.viewH);
-  ctx.fillStyle = '#070a13';
+  ctx.fillStyle = '#10152a';
   ctx.fillRect(0, 0, state.viewW, state.viewH);
   if (state.screen === 'title') {
     drawTitle(ctx, state);
@@ -366,6 +376,7 @@ function render(ctx, state) {
   drawWardens(ctx, state, cam);
   drawPlayer(ctx, state, cam);
   drawFog(ctx, state, cam);
+  drawExitBeacon(ctx, state, cam);
   drawMinimap(ctx, state);
   drawHud(ctx, state);
   if (state.screen === 'floorDone') {
