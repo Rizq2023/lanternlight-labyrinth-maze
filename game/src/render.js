@@ -42,6 +42,35 @@ function tileCentre(tile, camAxis) {
   return tile * TILE + TILE / 2 - camAxis;
 }
 
+// Thumbnail contrast pass: at contact-sheet size the maze must read in one
+// second, so walls get a bright top edge and a darker foot, and explored
+// floor tiles carry a faint warm tint where the lantern has already been.
+// This is pure presentation — no mechanic reads these colours back.
+function wallFace(ctx, sx, sy) {
+  ctx.fillStyle = PALETTE.wall;
+  ctx.fillRect(sx, sy, TILE, TILE);
+  ctx.fillStyle = PALETTE.wallTop;
+  ctx.fillRect(sx, sy, TILE, 6);
+  ctx.fillStyle = 'rgba(10, 12, 26, 0.35)';
+  ctx.fillRect(sx, sy + TILE - 5, TILE, 5);
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.10)';
+  ctx.fillRect(sx, sy, 3, TILE);
+}
+
+function floorFace(ctx, state, x, y, sx, sy) {
+  const explored = state.visited.has(y * state.maze.cols + x);
+  ctx.fillStyle = (x + y) % 2 === 0 ? PALETTE.floor : PALETTE.floorAlt;
+  ctx.fillRect(sx, sy, TILE, TILE);
+  if (explored) {
+    // Ink the lantern left behind: warm, faint, permanent.
+    ctx.fillStyle = 'rgba(255, 183, 77, 0.13)';
+    ctx.fillRect(sx, sy, TILE, TILE);
+  }
+  ctx.strokeStyle = 'rgba(8, 10, 22, 0.45)';
+  ctx.lineWidth = 1;
+  ctx.strokeRect(sx + 0.5, sy + 0.5, TILE - 1, TILE - 1);
+}
+
 function drawMaze(ctx, state, cam) {
   const m = state.maze;
   const x0 = Math.max(0, Math.floor(cam.x / TILE));
@@ -53,13 +82,9 @@ function drawMaze(ctx, state, cam) {
       const sx = x * TILE - cam.x;
       const sy = y * TILE - cam.y;
       if (m.grid[y * m.cols + x] === 1) {
-        ctx.fillStyle = PALETTE.wall;
-        ctx.fillRect(sx, sy, TILE, TILE);
-        ctx.fillStyle = PALETTE.wallTop;
-        ctx.fillRect(sx, sy, TILE, 5);
+        wallFace(ctx, sx, sy);
       } else {
-        ctx.fillStyle = (x + y) % 2 === 0 ? PALETTE.floor : PALETTE.floorAlt;
-        ctx.fillRect(sx, sy, TILE, TILE);
+        floorFace(ctx, state, x, y, sx, sy);
       }
     }
   }
