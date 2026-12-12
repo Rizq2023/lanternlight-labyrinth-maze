@@ -10,6 +10,8 @@ tiles you have lit stay inked on the minimap, and the green exit is the
 only way down. Across the run: 48 seeded mazes, 120 shards, three modes
 (Story, Endless, Time Trial), keys and locked doors, a compass that points
 home for eight seconds, and a bell that pulls every warden toward you.
+A gate's key always waits on the entrance side of its gate, and a warden's
+vision cone only shows near your lantern — where its intent can hurt you.
 
 ## Play locally
 

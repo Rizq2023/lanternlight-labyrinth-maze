@@ -63,9 +63,48 @@ function buildFloor(state, floor, seed) {
   const keys = [];
   const doors = [];
   if (floor >= 3 && pool.length >= 2) {
-    keys.push(...scatter(rng, pool, 1));
-    const doorCell = pool.splice(Math.floor(rng() * pool.length), 1)[0];
-    if (doorCell) doors.push({ x: doorCell.x, y: doorCell.y, open: false });
+    // Gate first, then a key on the entrance side of it: the key must be
+    // reachable WITHOUT opening its own gate, or the pickup-to-unlock
+    // loop is impossible. Prefer a gate that actually cuts the exit off,
+    // so unlocking is the way through, not decoration.
+    const reachableWithout = (blocked) => {
+      const seen = new Set([start.y * maze.cols + start.x]);
+      const queue = [[start.x, start.y]];
+      while (queue.length > 0) {
+        const [cx, cy] = queue.shift();
+        for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+          const nx = cx + dx;
+          const ny = cy + dy;
+          const id = ny * maze.cols + nx;
+          if (isWall(maze, nx, ny) || seen.has(id)) continue;
+          if (nx === blocked.x && ny === blocked.y) continue;
+          seen.add(id);
+          queue.push([nx, ny]);
+        }
+      }
+      return seen;
+    };
+    let fallback = null;
+    for (let attempt = 0; attempt < 60 && pool.length >= 2; attempt++) {
+      const doorIdx = Math.floor(rng() * pool.length);
+      const doorCell = pool[doorIdx];
+      const seen = reachableWithout(doorCell);
+      const keyIdxs = pool
+        .map((cell, idx) => idx)
+        .filter((idx) => idx !== doorIdx && seen.has(pool[idx].y * maze.cols + pool[idx].x));
+      if (keyIdxs.length === 0) continue;
+      const choice = { doorIdx, keyIdx: keyIdxs[Math.floor(rng() * keyIdxs.length)] };
+      if (!seen.has(exit.y * maze.cols + exit.x)) { fallback = choice; break; }
+      if (!fallback) fallback = choice;
+    }
+    if (fallback) {
+      const doorCell = pool[fallback.doorIdx];
+      const keyCell = pool[fallback.keyIdx];
+      doors.push({ x: doorCell.x, y: doorCell.y, open: false });
+      keys.push({ x: keyCell.x, y: keyCell.y, taken: false });
+      pool.splice(Math.max(fallback.doorIdx, fallback.keyIdx), 1);
+      pool.splice(Math.min(fallback.doorIdx, fallback.keyIdx), 1);
+    }
   }
   const compasses = floor >= 2 ? scatter(rng, pool, 1) : [];
   // Warden kinds rotate; the first two floors stay gentle with patrollers.

@@ -169,15 +169,28 @@ function drawItems(ctx, state, cam) {
     if (compass.taken) continue;
     const sx = tileCentre(compass.x, cam.x);
     const sy = tileCentre(compass.y, cam.y);
+    // Compass is a floor pickup like the key and shards: a backed disc
+    // centred on its tile, never a floating ring at the screen edge.
+    ctx.fillStyle = 'rgba(10, 30, 44, 0.9)';
+    ctx.beginPath();
+    ctx.arc(sx, sy, 13, 0, Math.PI * 2);
+    ctx.fill();
     ctx.strokeStyle = '#7dd7ff';
-    ctx.lineWidth = 2;
+    ctx.lineWidth = 3;
     ctx.beginPath();
-    ctx.arc(sx, sy, 8, 0, Math.PI * 2);
+    ctx.arc(sx, sy, 11, 0, Math.PI * 2);
     ctx.stroke();
+    ctx.fillStyle = '#ff5d73';
     ctx.beginPath();
-    ctx.moveTo(sx, sy);
-    ctx.lineTo(sx + 5, sy - 5);
-    ctx.stroke();
+    ctx.moveTo(sx + 7, sy - 7);
+    ctx.lineTo(sx - 2, sy + 2);
+    ctx.lineTo(sx + 2, sy - 2);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = '#e8e6df';
+    ctx.beginPath();
+    ctx.arc(sx, sy, 2.5, 0, Math.PI * 2);
+    ctx.fill();
   }
   for (const door of state.doors) {
     if (door.open) continue;
@@ -208,9 +221,13 @@ function drawWardens(ctx, state, cam) {
   for (const w of state.wardens) {
     const wx = (w.x + 0.5) * TILE - cam.x;
     const wy = (w.y + 0.5) * TILE - cam.y;
-    if (w.state !== 'sleep') {
+    const nearPlayer = Math.hypot(w.x - state.player.fx, w.y - state.player.fy) <= 9;
+    if (w.state !== 'sleep' && nearPlayer) {
       // Vision cone as a deliberate mechanism, not a red fog blob: faint
       // fill, sharp edges, apex pinned to the warden, direction obvious.
+      // Only wardens near the lantern show a cone — you read intent where
+      // it can hurt you; distant wardens are bodies in the dark, so cones
+      // never stack into a red wash across the whole frame.
       const facing = Math.atan2(w.dirY, w.dirX);
       const reach = w.viewDist * TILE;
       const a0 = facing - Math.PI / 4;
@@ -399,8 +416,15 @@ function drawHud(ctx, state) {
 }
 
 function drawOverlay(ctx, state, lines, accent) {
-  ctx.fillStyle = 'rgba(6, 8, 20, 0.5)';
+  // Modal screens replace the game layer entirely (see render): a solid
+  // backdrop and one panel, so no warden or cone leaks through the result.
+  ctx.fillStyle = '#0b0f22';
   ctx.fillRect(0, 0, state.viewW, state.viewH);
+  ctx.fillStyle = 'rgba(20, 26, 51, 0.96)';
+  ctx.fillRect(state.viewW / 2 - 460, state.viewH / 2 - 170, 920, 330);
+  ctx.strokeStyle = accent || PALETTE.lantern;
+  ctx.lineWidth = 3;
+  ctx.strokeRect(state.viewW / 2 - 460, state.viewH / 2 - 170, 920, 330);
   ctx.textAlign = 'center';
   let y = state.viewH / 2 - 90;
   lines.forEach((line, index) => {
@@ -454,6 +478,33 @@ function render(ctx, state) {
     drawTitle(ctx, state);
     return;
   }
+  if (state.screen === 'floorDone' || state.screen === 'gameOver' || state.screen === 'victory') {
+    // Pause the world behind the result: the game layer is not drawn at
+    // all while a modal is up, so nothing bleeds through the panel.
+    if (state.screen === 'floorDone') {
+      drawOverlay(ctx, state, [
+        `FLOOR ${state.floor} CLEAR`,
+        `Time ${fmtTime(state.floorTime)}  ·  Moves ${state.player.moves}  ·  Shards kept ${state.player.shards}`,
+        `Map explored ${state.visited.size}/${state.totalCorridor}  ·  Oil left ${Math.ceil(state.player.oil)}`,
+        'Press ENTER for the next floor',
+      ], PALETTE.exit);
+    } else if (state.screen === 'gameOver') {
+      drawOverlay(ctx, state, [
+        'THE LANTERN WENT OUT',
+        `You died on floor ${state.floor} — half your shards are lost (${state.shardsLost} gone).`,
+        `Run time ${fmtTime(state.runTime)}  ·  Shards kept ${state.player.shards}`,
+        'Press ENTER to try this floor again',
+      ], '#ff5d73');
+    } else {
+      drawOverlay(ctx, state, [
+        'YOU MAPPED ALL 12 FLOORS',
+        `Total time ${fmtTime(state.runTime)}  ·  Moves ${state.player.moves}  ·  Shards ${state.player.shards} / 120`,
+        `Deaths ${state.player.deaths}  ·  Map explored ${state.totalVisited} tiles`,
+        'Press ENTER to play again',
+      ], PALETTE.exit);
+    }
+    return;
+  }
   const cam = cameraFor(state);
   drawMaze(ctx, state, cam);
   drawItems(ctx, state, cam);
@@ -463,26 +514,4 @@ function render(ctx, state) {
   drawExitBeacon(ctx, state, cam);
   drawMinimap(ctx, state);
   drawHud(ctx, state);
-  if (state.screen === 'floorDone') {
-    drawOverlay(ctx, state, [
-      `FLOOR ${state.floor} CLEAR`,
-      `Time ${fmtTime(state.floorTime)}  ·  Moves ${state.player.moves}  ·  Shards kept ${state.player.shards}`,
-      `Map explored ${state.visited.size}/${state.totalCorridor}  ·  Oil left ${Math.ceil(state.player.oil)}`,
-      'Press ENTER for the next floor',
-    ], PALETTE.exit);
-  } else if (state.screen === 'gameOver') {
-    drawOverlay(ctx, state, [
-      'THE LANTERN WENT OUT',
-      `You died on floor ${state.floor} — half your shards are lost (${state.shardsLost} gone).`,
-      `Run time ${fmtTime(state.runTime)}  ·  Shards kept ${state.player.shards}`,
-      'Press ENTER to try this floor again',
-    ], '#ff5d73');
-  } else if (state.screen === 'victory') {
-    drawOverlay(ctx, state, [
-      'YOU MAPPED ALL 12 FLOORS',
-      `Total time ${fmtTime(state.runTime)}  ·  Moves ${state.player.moves}  ·  Shards ${state.player.shards} / 120`,
-      `Deaths ${state.player.deaths}  ·  Map explored ${state.totalVisited} tiles`,
-      'Press ENTER to play again',
-    ], PALETTE.exit);
-  }
 }
