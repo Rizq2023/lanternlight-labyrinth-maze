@@ -1,6 +1,7 @@
-// player.js — the lantern carrier.
-// One job: player state, stepping, oil burn, and spending tools.
-// Oil is the life clock: it drains constantly and empty means death.
+// player.js — the koi.
+// One job: player state, stepping, glaze burn, and spending tools.
+// Wet glaze is the life clock: it drains constantly, paints the map,
+// and empty means the paint — and the run — runs dry.
 
 function makePlayer(startX, startY, oilMax) {
   return {

@@ -4,14 +4,17 @@
 [![rank](https://make.fun/badge/best-maze-game-20261212-1200/RizQ2023/lanternlight-labyrinth-maze/rank.svg)](https://make.fun/bounty/best-maze-game-20261212-1200/leaderboard?utm_source=github&utm_medium=readme&utm_campaign=best-maze-game-20261212-1200)
 [![reward](https://make.fun/badge/best-maze-game-20261212-1200/RizQ2023/lanternlight-labyrinth-maze/reward.svg)](https://make.fun/bounty/best-maze-game-20261212-1200?utm_source=github&utm_medium=readme&utm_campaign=best-maze-game-20261212-1200)
 
-A lantern, twelve dark floors, and wardens whose patrols you can memorise.
-Oil drains while you think, so the light around you is also your timer;
-tiles you have lit stay inked on the minimap, and the green exit is the
-only way down. Across the run: 48 seeded mazes, 120 shards, three modes
-(Story, Endless, Time Trial), keys and locked doors, a compass that points
-home for eight seconds, and a bell that pulls every warden toward you.
-A gate's key always waits on the entrance side of its gate, and a warden's
-vision cone only shows near your lantern — where its intent can hurt you.
+**Porcelain Tide** — a koi paints the porcelain maze blue as it swims.
+Wet glaze is your clock, your map ink, and what the porcelain cats hunt:
+every tile you swim stays painted cobalt and fills the sidebar map, the
+glaze bar drains while you think, and three kinds of cat (patroller,
+chaser, sleeper) patrol with vision cones you can learn. Pearls and
+glaze pots refill the paint; a brass key always waits on the entrance
+side of its barred gate; a compass points to the emerald EXIT gate and
+a chime lures every cat toward you. Across the run: 12 floors, 48
+seeded mazes, 120 pearls, three modes (Story, Endless that keeps
+getting harder past floor 12, Time Trial with the countdown on screen),
+pause, a saved best time, and an original pentatonic music loop.
 
 ## Play locally
 
@@ -19,8 +22,9 @@ vision cone only shows near your lantern — where its intent can hurt you.
 python3 -m http.server 8080 --directory game
 ```
 
-Open http://localhost:8080 in desktop Chrome. WASD or arrow keys walk,
-clicking a tile walks there, C spends a compass, B rings the bell, M mutes.
+Open http://localhost:8080 in desktop Chrome. WASD or arrow keys swim,
+clicking a tile swims there, C spends a compass, B rings the chime,
+P pauses, M mutes. Keys 1/2/3 pick Story/Endless/Time Trial.
 
 ---
 

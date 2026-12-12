@@ -1,4 +1,4 @@
-// Lanternlight Labyrinth hand-in.
+// Porcelain Tide hand-in.
 // Copies game/ plus screenshots/ into the output folder, then asks the
 // vendored make.fun library to build dossier.json from what landed there.
 // Deterministic on purpose: no clock, no dice, no environment reads beyond

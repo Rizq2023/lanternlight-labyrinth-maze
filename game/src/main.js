@@ -1,7 +1,8 @@
 // main.js — game loop, modes, floors, win/lose rules.
-// One job: run Lanternlight Labyrinth from title screen to victory.
-// Floors come from named seeds: Story uses the first twelve, Endless
-// continues through the remaining thirty-six and then loops harder.
+// One job: run Porcelain Tide from title screen to victory. The koi's
+// wet glaze is clock, map ink and cat bait in one resource. Floors come
+// from named seeds: Story uses the first twelve, Endless continues
+// through the remaining thirty-six and then keeps getting harder.
 
 const SEEDS = [
   101, 207, 313, 419, 523, 631, 739, 847, 953, 1061, 1163, 1277,
@@ -14,15 +15,18 @@ const SHARDS_PER_FLOOR = 10;
 const TOTAL_SHARDS = FLOOR_COUNT * SHARDS_PER_FLOOR;
 
 function floorSize(floor) {
-  // Each floor down is a wider, taller maze than the one above.
-  return { cols: 15 + (floor - 1) * 2, rows: 11 + (floor - 1) * 2 };
+  // Each floor down is wider and taller; endless size caps at floor 14
+  // while drain, cats and speed keep rising past floor 12.
+  const capped = Math.min(floor, 14);
+  return { cols: 15 + (capped - 1) * 2, rows: 11 + (capped - 1) * 2 };
 }
 
 function floorConfig(floor, mode) {
   return {
-    wardens: Math.min(1 + Math.floor(floor / 2), 8),
+    wardens: Math.min(1 + Math.floor(floor / 2), floor > 12 ? 10 : 8),
     oilMax: 100,
-    oilDrain: 0.55 + floor * 0.06,
+    oilDrain: 0.55 + floor * 0.06 + Math.max(0, floor - 12) * 0.09,
+    wardenSpeed: 1 + Math.max(0, floor - 12) * 0.07,
     timeLimit: mode === 'trial' ? 75 : null,
   };
 }
@@ -114,7 +118,9 @@ function buildFloor(state, floor, seed) {
     const post = pool.splice(Math.floor(rng() * pool.length), 1)[0];
     if (!post) break;
     const kind = kinds[i % kinds.length];
-    wardens.push(makeWarden(kind, post.x, post.y, patrolRoute(maze, post.x, post.y, rng, 3), maze));
+    const cat = makeWarden(kind, post.x, post.y, patrolRoute(maze, post.x, post.y, rng, 3), maze);
+    cat.speed *= cfg.wardenSpeed;
+    wardens.push(cat);
   }
   Object.assign(state, {
     maze,
@@ -131,6 +137,8 @@ function buildFloor(state, floor, seed) {
     floorTime: 0,
     oilDrain: cfg.oilDrain,
     screen: 'playing',
+    paused: false,
+    paintTrail: [],
     timeLimitLeft: cfg.timeLimit,
   });
   if (state.carry) {
@@ -172,11 +180,17 @@ function nextFloor(state) {
   state.totalVisited += state.visited.size;
   state.floor += 1;
   if (state.mode === 'endless') {
-    buildFloor(state, Math.min(state.floor, FLOOR_COUNT), seedFor(state, state.floor));
+    // Endless truly rises past floor 12: more cats, faster cats,
+    // faster glaze drain (see floorConfig), seeds cycling 1-48.
+    buildFloor(state, state.floor, seedFor(state, state.floor));
     return;
   }
   if (state.floor > FLOOR_COUNT) {
     state.screen = 'victory';
+    if (!state.bestTime || state.runTime < state.bestTime) {
+      state.bestTime = state.runTime;
+      try { localStorage.setItem('porcelainTideBest', String(state.bestTime)); } catch (e) { /* private mode */ }
+    }
     sfx.win();
     return;
   }
@@ -186,7 +200,14 @@ function nextFloor(state) {
 
 function markVisited(state) {
   const p = state.player;
-  state.visited.add(Math.round(p.fy) * state.maze.cols + Math.round(p.fx));
+  const tx = Math.round(p.fx);
+  const ty = Math.round(p.fy);
+  state.visited.add(ty * state.maze.cols + tx);
+  const last = state.paintTrail[state.paintTrail.length - 1];
+  if (!last || last.x !== tx || last.y !== ty) {
+    state.paintTrail.push({ x: tx, y: ty });
+    if (state.paintTrail.length > 36) state.paintTrail.shift();
+  }
 }
 
 function collectFrom(list, tx, ty, onTake) {
@@ -202,7 +223,7 @@ function checkPickups(state) {
   const p = state.player;
   const tx = Math.round(p.fx);
   const ty = Math.round(p.fy);
-  collectFrom(state.shards, tx, ty, () => { p.shards += 1; sfx.shard(); });
+  collectFrom(state.shards, tx, ty, () => { p.shards += 1; p.oil = Math.min(p.oilMax, p.oil + 2); sfx.shard(); });
   collectFrom(state.oils, tx, ty, () => { p.oil = Math.min(p.oilMax, p.oil + 25); sfx.oil(); });
   collectFrom(state.keys, tx, ty, () => { p.keys += 1; sfx.key(); });
   collectFrom(state.compasses, tx, ty, () => { p.compasses += 1; sfx.compass(); });
@@ -237,7 +258,7 @@ function checkCaught(state) {
 
 function update(state, dt) {
   state.time += dt;
-  if (state.screen !== 'playing') return;
+  if (state.screen !== 'playing' || state.paused) return;
   state.runTime += dt;
   state.floorTime += dt;
   for (const field of ['trialLeft', 'timeLimitLeft']) {
@@ -310,6 +331,9 @@ function initGame() {
     timeLimitLeft: null,
     shardsLost: 0,
     clickPath: null,
+    paused: false,
+    paintTrail: [],
+    bestTime: (() => { try { const v = Number(localStorage.getItem('porcelainTideBest')); return v > 0 ? v : null; } catch (e) { return null; } })(),
   };
   state.fogCanvas.width = 1280;
   state.fogCanvas.height = 720;
@@ -350,6 +374,8 @@ function initGame() {
     if (e.key === 'Enter' && state.screen === 'victory') { state.screen = 'title'; return; }
     if (state.screen !== 'playing') return;
     const key = e.key.toLowerCase();
+    if (key === 'p') { state.paused = !state.paused; return; }
+    if (state.paused) return;
     if (key === 'c' && playerUseCompass(state.player)) sfx.compass();
     if (key === 'b') bellLure(state);
     if (key === 'm') toggleMute();
@@ -357,14 +383,15 @@ function initGame() {
   window.addEventListener('keyup', (e) => { held[e.key] = false; });
 
   canvas.addEventListener('click', (e) => {
-    ensureAudio();
-    if (state.screen !== 'playing') return;
+    ensureAudio(); // click also starts the music loop
+    if (state.screen === 'title') { newRun('story'); return; }
+    if (state.screen !== 'playing' || state.paused) return;
     const rect = canvas.getBoundingClientRect();
     const mx = (e.clientX - rect.left) * (canvas.width / rect.width);
     const my = (e.clientY - rect.top) * (canvas.height / rect.height);
     const cam = cameraFor(state);
-    const tx = Math.floor((mx + cam.x) / TILE);
-    const ty = Math.floor((my + cam.y) / TILE);
+    const tx = Math.floor((mx - PLAY.x + cam.x) / TILE);
+    const ty = Math.floor((my - PLAY.y + cam.y) / TILE);
     const path = bfsPath(state.maze, Math.round(state.player.fx), Math.round(state.player.fy), tx, ty);
     if (path && path.length > 1) state.clickPath = path.slice(1);
   });
@@ -382,7 +409,7 @@ function initGame() {
     const dt = Math.min(0.05, (now - last) / 1000);
     last = now;
     const p = state.player;
-    if (state.screen === 'playing' && !p.moving) {
+    if (state.screen === 'playing' && !state.paused && !p.moving) {
       const dir = keyboardDirection();
       if (dir) {
         if (playerTryStep(p, dir[0], dir[1], state.maze, state.doors)) sfx.step();

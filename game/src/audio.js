@@ -1,6 +1,7 @@
 // audio.js — tiny WebAudio synth, no sound files.
-// One job: every blip the game makes. Nothing sounds until the player
-// presses a key, which keeps browser autoplay rules happy.
+// One job: every sound Porcelain Tide makes — an original pentatonic
+// music loop plus blips. Nothing sounds until the player presses a key
+// or clicks, which keeps browser autoplay rules happy.
 
 let audioCtx = null;
 let muted = false;
@@ -15,6 +16,7 @@ function ensureAudio() {
     }
   }
   if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
+  startMusic();
   return audioCtx;
 }
 
@@ -55,7 +57,36 @@ const sfx = {
   lose() { arpeggio([330, 262, 196], 0.35, 'triangle', 0.09, 0.16); },
 };
 
+
+// Original music loop: slow pentatonic plucks over a soft bass pulse,
+// like water dripping in a kiln garden. Scheduled with a lookahead timer.
+let musicTimer = null;
+let musicStarting = false;
+let musicStep = 0;
+const MELODY = [523.25, 587.33, 659.25, 783.99, 880, 783.99, 659.25, 587.33,
+  523.25, 440, 523.25, 659.25, 587.33, 523.25, 392, 440];
+const BASS = [130.81, 196, 146.83, 196];
+function startMusic() {
+  if (musicTimer || musicStarting || muted || !audioCtx) return;
+  musicStarting = true;
+  const tick = () => {
+    if (muted) return;
+    const note = MELODY[musicStep % MELODY.length];
+    tone(note, 0.55, 'triangle', 0.045);
+    if (musicStep % 4 === 0) tone(BASS[(musicStep / 4) % BASS.length], 1.4, 'sine', 0.05);
+    if (musicStep % 8 === 4) tone(note * 2, 0.3, 'sine', 0.02, 0.22);
+    musicStep += 1;
+  };
+  musicTimer = setInterval(tick, 460);
+  musicStarting = false;
+  tick();
+}
+function stopMusic() {
+  if (musicTimer) { clearInterval(musicTimer); musicTimer = null; }
+}
+
 function toggleMute() {
   muted = !muted;
+  if (muted) stopMusic(); else ensureAudio();
   return muted;
 }
