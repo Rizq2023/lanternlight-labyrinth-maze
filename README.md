@@ -15,6 +15,10 @@ a chime lures every cat toward you. Across the run: 12 floors, 48
 seeded mazes, 120 pearls, three modes (Story, Endless that keeps
 getting harder past floor 12, Time Trial with the countdown on screen),
 pause, a saved best time, and an original pentatonic music loop.
+Four kiln glazes rotate every three floors (Cobalt Garden, Celadon
+Reef, Coral Kiln, Ink & Gold Deep), the painted route glows turquoise
+with a coral wet trail, and a countable score, S/A/B/C grade and 12
+named medals track every run in the sidebar.
 
 ## Play locally
 

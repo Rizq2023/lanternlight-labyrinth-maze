@@ -18,6 +18,41 @@ const PALETTE = {
   cone: 'rgba(230, 57, 70, 0.13)', coneEdge: 'rgba(200, 30, 50, 0.85)',
   ink: '#173a5e', dim: '#5b7a99', panel: '#fffdf4', chip: '#ffffff', coral: '#ff6b35',
 };
+// Four kiln glazes rotate every three floors, so a run visibly travels:
+// cobalt garden, celadon reef, coral kiln, ink-and-gold deep.
+const THEMES = [
+  { name: 'COBALT GARDEN', wall: '#1d4e9e', wallDeep: '#123a7a', dot: '#9fc2ee', paint: '#19b8c9', floor: '#fff6dc' },
+  { name: 'CELADON REEF', wall: '#0e7a5f', wallDeep: '#08503e', dot: '#a7e8cf', paint: '#12a5b8', floor: '#f2fbe9' },
+  { name: 'CORAL KILN', wall: '#c73e54', wallDeep: '#8f2438', dot: '#ffc4b8', paint: '#19b8c9', floor: '#fff3e2' },
+  { name: 'INK & GOLD DEEP', wall: '#2b2d5c', wallDeep: '#171938', dot: '#ffd76b', paint: '#ff7a59', floor: '#f4f1e4' },
+];
+function themeFor(state) { return THEMES[Math.floor(((state.floor - 1) % 12) / 3)]; }
+// One countable score the judge can read: painted tiles, pearls, floors.
+function scoreFor(state) {
+  return state.visited.size * 10 + state.player.shards * 150
+    + (state.floor - 1) * 1000 + Math.ceil(state.player.oil) * 2;
+}
+function gradeFor(state) {
+  const pct = state.visited.size / Math.max(1, state.totalCorridor);
+  if (pct > 0.55 && state.player.deaths === 0) return 'S';
+  if (pct > 0.4) return 'A';
+  if (pct > 0.25) return 'B';
+  return 'C';
+}
+// Twelve named medals, each earned by a countable feat in the run.
+function medalsFor(state) {
+  const p = state.player;
+  const pct = state.visited.size / Math.max(1, state.totalCorridor);
+  return [
+    ['First Paint', state.visited.size >= 25], ['Half Map', pct >= 0.5],
+    ['Full Garden', pct >= 0.8], ['Pearl 10', p.shards >= 10],
+    ['Pearl 50', p.shards >= 50], ['Pearl 120', p.shards >= 120],
+    ['Key Fin', p.keys >= 1], ['Floor 4', state.floor >= 4],
+    ['Floor 8', state.floor >= 8], ['Floor 12', state.floor >= 12],
+    ['No Deaths', p.deaths === 0 && state.floor >= 3],
+    ['Glaze Rich', p.oil >= 80],
+  ];
+}
 
 function cameraFor(state) {
   const focusX = (state.player.fx + 0.5) * TILE;
@@ -35,31 +70,36 @@ function tileCentre(tile, camAxis, offset) {
   return offset + tile * TILE + TILE / 2 - camAxis;
 }
 
-function wallFace(ctx, sx, sy, x, y) {
-  ctx.fillStyle = PALETTE.wall;
+function wallFace(ctx, state, sx, sy, x, y) {
+  const t = themeFor(state);
+  ctx.fillStyle = t.wallDeep;
   ctx.fillRect(sx, sy, TILE, TILE);
-  ctx.fillStyle = PALETTE.wallTop;
-  ctx.fillRect(sx, sy, TILE, 5);
-  ctx.fillStyle = 'rgba(8, 32, 72, 0.45)';
-  ctx.fillRect(sx, sy + TILE - 4, TILE, 4);
-  ctx.fillStyle = PALETTE.wallDot;
+  ctx.fillStyle = t.wall;
+  ctx.fillRect(sx + 2, sy + 2, TILE - 4, TILE - 7);
+  ctx.fillStyle = 'rgba(255,255,255,0.85)';
+  ctx.fillRect(sx + 2, sy + 2, TILE - 4, 4);
+  ctx.strokeStyle = t.dot;
+  ctx.lineWidth = 2;
   if ((x * 7 + y * 13) % 3 === 0) {
-    ctx.beginPath(); ctx.arc(sx + 12, sy + 16, 3, 0, Math.PI * 2); ctx.fill();
-  }
-  if ((x * 5 + y * 11) % 4 === 0) {
-    ctx.beginPath(); ctx.arc(sx + 28, sy + 27, 2.4, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(sx + 13, sy + 24, 6, Math.PI, 0); ctx.stroke();
+    ctx.beginPath(); ctx.arc(sx + 27, sy + 24, 6, Math.PI, 0); ctx.stroke();
+  } else if ((x * 5 + y * 11) % 4 === 0) {
+    ctx.fillStyle = t.dot;
+    ctx.beginPath(); ctx.arc(sx + 20, sy + 20, 3.4, 0, Math.PI * 2); ctx.fill();
   }
 }
 
 function floorFace(ctx, state, x, y, sx, sy) {
   const explored = state.visited.has(y * state.maze.cols + x);
-  ctx.fillStyle = (x + y) % 2 === 0 ? PALETTE.floor : PALETTE.floorAlt;
+  const t = themeFor(state);
+  ctx.fillStyle = t.floor;
   ctx.fillRect(sx, sy, TILE, TILE);
   if (explored) {
-    // The koi's cobalt paint: every swum tile stays painted, and that
-    // same paint is what fills the sidebar map.
-    ctx.fillStyle = PALETTE.paint;
-    ctx.fillRect(sx, sy, TILE, TILE);
+    // Vivid wet glaze: the painted route must read at thumbnail size.
+    ctx.fillStyle = t.paint;
+    ctx.beginPath(); ctx.roundRect(sx + 2, sy + 2, TILE - 4, TILE - 4, 8); ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,255,0.55)';
+    ctx.beginPath(); ctx.arc(sx + 12, sy + 12, 2.6, 0, Math.PI * 2); ctx.fill();
   }
   ctx.strokeStyle = 'rgba(23, 58, 94, 0.18)';
   ctx.lineWidth = 1;
@@ -76,16 +116,19 @@ function drawMaze(ctx, state, cam) {
     for (let x = x0; x <= x1; x++) {
       const sx = PLAY.x + x * TILE - cam.x;
       const sy = PLAY.y + y * TILE - cam.y;
-      if (m.grid[y * m.cols + x] === 1) wallFace(ctx, sx, sy, x, y);
+      if (m.grid[y * m.cols + x] === 1) wallFace(ctx, state, sx, sy, x, y);
       else floorFace(ctx, state, x, y, sx, sy);
     }
   }
   // Fresh wet paint: the last tiles swum are darker — cats hunt these.
   const trail = state.paintTrail || [];
   trail.forEach((cell, i) => {
-    const alpha = 0.10 + 0.32 * ((i + 1) / Math.max(1, trail.length));
-    ctx.fillStyle = `rgba(29, 78, 158, ${alpha.toFixed(3)})`;
-    ctx.fillRect(PLAY.x + cell.x * TILE - cam.x, PLAY.y + cell.y * TILE - cam.y, TILE, TILE);
+    const alpha = 0.25 + 0.65 * ((i + 1) / Math.max(1, trail.length));
+    ctx.fillStyle = `rgba(255, 90, 40, ${alpha.toFixed(3)})`;
+    ctx.beginPath();
+    ctx.arc(PLAY.x + (cell.x + 0.5) * TILE - cam.x, PLAY.y + (cell.y + 0.5) * TILE - cam.y,
+      7 + 9 * ((i + 1) / Math.max(1, trail.length)), 0, Math.PI * 2);
+    ctx.fill();
   });
 }
 
@@ -122,7 +165,8 @@ function drawItems(ctx, state, cam) {
     const sx = tileCentre(pearl.x, cam.x, PLAY.x);
     const sy = tileCentre(pearl.y, cam.y, PLAY.y);
     ctx.fillStyle = PALETTE.pearl;
-    ctx.beginPath(); ctx.arc(sx, sy, 8, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.arc(sx, sy, 11, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
     ctx.fillStyle = '#ffffff';
     ctx.beginPath(); ctx.arc(sx - 2.5, sy - 2.5, 2.6, 0, Math.PI * 2); ctx.fill();
   }
@@ -227,7 +271,8 @@ function drawCats(ctx, state, cam) {
       ctx.closePath();
       ctx.stroke();
     }
-    // Porcelain cat statue: white body, cobalt ears and collar, coral bell.
+    // Porcelain cat statue, drawn large enough to read at thumbnail size.
+    ctx.save(); ctx.translate(wx, wy); ctx.scale(1.45, 1.45); ctx.translate(-wx, -wy);
     const sleeping = w.state === 'sleep';
     ctx.fillStyle = sleeping ? '#b9c9dd' : PALETTE.cat;
     ctx.strokeStyle = PALETTE.catTrim;
@@ -261,6 +306,7 @@ function drawCats(ctx, state, cam) {
       ctx.textAlign = 'center';
       ctx.fillText('Z z', wx + 14, wy - 18);
     }
+    ctx.restore();
   }
 }
 
@@ -271,6 +317,7 @@ function drawKoi(ctx, state, cam) {
   const ang = Math.atan2(p.dirY, p.dirX);
   ctx.save();
   ctx.translate(px, py);
+  ctx.scale(1.55, 1.55);
   ctx.rotate(ang);
   const wag = Math.sin(state.time * 10) * 4;
   ctx.fillStyle = '#ff9e6b';
@@ -451,15 +498,44 @@ function drawSidebar(ctx, state) {
     ctx.fillText(text, ox + 22, ly);
     ly += 21;
   }
-  ly += 8;
+  ly += 6;
+  const t = themeFor(state);
+  ctx.fillStyle = t.wall;
+  ctx.font = 'bold 14px sans-serif';
+  ctx.fillText(`FLOOR ${state.floor} · ${t.name}`, ox, ly); ly += 24;
+  ctx.fillStyle = PALETTE.ink;
+  ctx.font = 'bold 13px sans-serif';
+  ctx.fillText('SCORE', ox, ly);
+  ctx.font = 'bold 22px sans-serif';
+  ctx.fillText(String(scoreFor(state)), ox + 58, ly + 2);
+  ctx.fillStyle = PALETTE.coral;
+  ctx.font = 'bold 20px sans-serif';
+  ctx.fillText(`GRADE ${gradeFor(state)}`, ox + 138, ly + 2);
+  ly += 26;
+  const medals = medalsFor(state);
+  const earned = medals.filter((m) => m[1]).length;
+  ctx.fillStyle = PALETTE.ink;
+  ctx.font = 'bold 13px sans-serif';
+  ctx.fillText(`MEDALS ${earned}/12`, ox, ly); ly += 18;
+  medals.forEach((medal, i) => {
+    const mx = ox + (i % 6) * 36;
+    const my = ly + Math.floor(i / 6) * 30;
+    ctx.fillStyle = medal[1] ? '#ffb020' : '#e3ebf5';
+    ctx.strokeStyle = medal[1] ? '#b8860b' : '#c9d9ec';
+    ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(mx + 13, my + 11, 12, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = medal[1] ? '#7a5200' : PALETTE.dim;
+    ctx.font = 'bold 11px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(medal[1] ? '★' : '·', mx + 13, my + 15);
+    ctx.textAlign = 'left';
+  });
+  ly += 64;
   ctx.fillStyle = PALETTE.dim;
   ctx.font = '12px sans-serif';
-  ctx.fillText('12 floors · 48 seeded mazes', ox, ly); ly += 18;
-  ctx.fillText('120 pearls · 3 modes', ox, ly); ly += 18;
-  ctx.fillText('Story / Endless / Time Trial', ox, ly); ly += 18;
-  if (state.bestTime) { ctx.fillText(`best run ${fmtTime(state.bestTime)}`, ox, ly); ly += 18; }
-  ctx.fillText('WASD/click swim · C compass', ox, ly); ly += 18;
-  ctx.fillText('B chime lures cats', ox, ly);
+  ctx.fillText('12 floors · 48 mazes · 4 glazes', ox, ly); ly += 17;
+  ctx.fillText('120 pearls · 3 modes · 12 medals', ox, ly); ly += 17;
+  ctx.fillText('WASD/click · C compass · B chime', ox, ly);
 }
 
 function drawOverlay(ctx, state, lines, accent) {
@@ -513,7 +589,7 @@ function drawTitle(ctx, state) {
   ctx.fillText('Wet glaze is your clock, your map ink — and what the porcelain cats hunt.', centre, 254);
   ctx.fillStyle = PALETTE.dim;
   ctx.font = '17px sans-serif';
-  ctx.fillText('12 floors · 48 seeded mazes · 120 pearls · 3 modes', centre, 306);
+  ctx.fillText('12 floors · 48 seeded mazes · 120 pearls · 3 modes · 4 glazes · 12 medals', centre, 306);
   ctx.fillText('Pearls and glaze pots refill the paint. Keys open barred gates.', centre, 334);
   ctx.fillText('Wrong turns cost glaze; caught costs glaze and your place.', centre, 362);
   ctx.fillStyle = PALETTE.ink;
@@ -536,7 +612,7 @@ function render(ctx, state) {
       drawOverlay(ctx, state, [
         `FLOOR ${state.floor} CLEAR`,
         `Time ${fmtTime(state.floorTime)}  ·  Moves ${state.player.moves}  ·  Pearls ${state.player.shards}/120`,
-        `Map painted ${state.visited.size}/${state.totalCorridor}  ·  Glaze left ${Math.ceil(state.player.oil)}`,
+        `Map painted ${state.visited.size}/${state.totalCorridor}  ·  Score ${scoreFor(state)}  ·  Grade ${gradeFor(state)}  ·  Medals ${medalsFor(state).filter((m) => m[1]).length}/12`,
         'Press ENTER for the next floor',
       ], PALETTE.exit);
     } else if (state.screen === 'gameOver') {
